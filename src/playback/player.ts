@@ -6,10 +6,11 @@ import type { Preference } from '../preferences.ts';
 import { clamp, clampDelay, DEFAULT_DELAY_MS, type MoveSchedule, scheduleFor } from './schedule.ts';
 
 /**
- * What a moment of the demonstration sounds like. A move that gives check is voiced as its own
- * cue followed by `check`.
+ * What a moment at the board sounds like. A move that gives check is voiced as its own cue
+ * followed by `check`. `wrong` is never heard in a demonstration: it is for a visitor who is
+ * playing the line themselves and makes a move that is not in it.
  */
-export const SOUND_CUES = ['move', 'capture', 'castle', 'check', 'complete'] as const;
+export const SOUND_CUES = ['move', 'capture', 'castle', 'check', 'complete', 'wrong'] as const;
 export type SoundCue = (typeof SOUND_CUES)[number];
 
 /** The part of the board the player drives. */

@@ -30,6 +30,11 @@ export function createTransport(options: TransportOptions): {
   element: HTMLElement;
   /** Moves the keyboard focus to the play button. */
   focus(): void;
+  /**
+   * Puts the playback buttons out of use, or back in use: while someone else has the board,
+   * the player is not to be played, stepped or sent anywhere.
+   */
+  lock(locked: boolean): void;
 } {
   const { player, sounds, onFlip, appearance } = options;
 
@@ -110,15 +115,17 @@ export function createTransport(options: TransportOptions): {
     toggles,
   );
 
+  let locked = false;
+
   const render = ({ playing, moves, ply, delayMs }: PlayerSnapshot) => {
     const over = ply === moves.length;
     if (playing) dress(toggle, 'Pause', 'pause');
     else if (over && moves.length > 0) dress(toggle, 'Play again', 'replay');
     else dress(toggle, 'Play', 'play');
 
-    restart.disabled = toggle.disabled = moves.length === 0;
-    back.disabled = ply === 0;
-    forward.disabled = end.disabled = over;
+    restart.disabled = toggle.disabled = locked || moves.length === 0;
+    back.disabled = locked || ply === 0;
+    forward.disabled = end.disabled = locked || over;
 
     slider.value = String(delayMs);
     slider.setAttribute('aria-valuetext', `${seconds(delayMs)} seconds`);
@@ -128,5 +135,12 @@ export function createTransport(options: TransportOptions): {
   renderSound();
   render(player.snapshot);
   player.subscribe(render);
-  return { element, focus: () => toggle.focus() };
+  return {
+    element,
+    focus: () => toggle.focus(),
+    lock(next) {
+      locked = next;
+      render(player.snapshot);
+    },
+  };
 }

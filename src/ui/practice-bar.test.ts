@@ -61,6 +61,7 @@ describe('the bar under the board', () => {
     expect(start.textContent).toBe('Play this Opening');
     expect(start.type).toBe('button');
     expect(start.hidden).toBe(false);
+    expect(start.disabled).toBe(false);
     expect(side.getAttribute('aria-label')).toBe('Play as');
     expect([...side.options].map((option) => [option.value, option.textContent])).toEqual([
       ['w', 'As White'],
@@ -90,22 +91,20 @@ describe('the bar under the board', () => {
 });
 
 describe('with no opening on the board', () => {
-  it('has nothing to offer', () => {
-    const { start, side } = setup({ moves: [] });
+  it('is not there: it has nothing to offer, and the board can have its room', () => {
+    const { element } = setup({ moves: [] });
 
-    expect(start.disabled).toBe(true);
-    expect(side.disabled).toBe(true);
+    expect(element.hidden).toBe(true);
   });
 
-  it('offers as soon as one arrives, and stops when it goes', () => {
-    const { start, side, emitPlayer } = setup({ moves: [] });
+  it('is there as soon as one arrives, and goes when it goes', () => {
+    const { element, emitPlayer } = setup({ moves: [] });
 
     emitPlayer({ moves: italian });
-    expect(start.disabled).toBe(false);
-    expect(side.disabled).toBe(false);
+    expect(element.hidden).toBe(false);
 
     emitPlayer({ moves: [] });
-    expect(start.disabled).toBe(true);
+    expect(element.hidden).toBe(true);
   });
 });
 

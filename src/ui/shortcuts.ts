@@ -11,12 +11,18 @@ const KEYS: Record<string, (player: Player) => void> = {
 /**
  * Drives the player from the keyboard, wherever the focus is: space plays and pauses, the
  * arrows step, Home and End jump. A key that already means something to the focused control is
- * left to it. Aborting `signal` removes the shortcuts again.
+ * left to it, and every key is left alone while `held` says that someone else has the board.
+ * Aborting `signal` removes the shortcuts again.
  */
-export function bindShortcuts(page: Document, player: Player, signal?: AbortSignal): void {
+export function bindShortcuts(
+  page: Document,
+  player: Player,
+  signal?: AbortSignal,
+  held: () => boolean = () => false,
+): void {
   const onKeydown = (event: KeyboardEvent) => {
     const action = KEYS[event.key];
-    if (!action || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!action || event.altKey || event.ctrlKey || event.metaKey || held()) return;
 
     // A control that used the key says so by preventing its default: tabs, a tree, a menu.
     if (event.defaultPrevented) return;

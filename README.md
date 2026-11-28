@@ -1,6 +1,6 @@
 # Chess Openings
 
-An interactive website for learning chess openings by watching them.
+An interactive website for learning chess openings by watching them — and then by playing them.
 
 Pick an opening from a catalog organised the way the
 [Encyclopaedia of Chess Openings](https://en.wikipedia.org/wiki/Encyclopaedia_of_Chess_Openings)
@@ -42,6 +42,9 @@ are there, and so are the 2,600-odd positions that Wikibooks'
 - **Watch** — choosing a line plays it. The bar along the bottom has restart, step back,
   play/pause, step forward and jump to end; a slider for the **delay between moves** (0.3–5 s,
   1.5 s to begin with); and buttons to flip the board and switch the sound off.
+- **Play it yourself** — under the board is **Play this Opening**, with a choice beside it of
+  **As White** or **As Black**. It hands you the board for three rounds of the opening that is
+  on it, the other side being played for you: see [Playing an opening](#playing-an-opening).
 - **Step through a family** — the arrows beside an opening's name go to the previous and next
   line of its family.
 - **Read on** — a line of the Wikibook links to its page there, which is where the theory is.
@@ -54,6 +57,8 @@ are there, and so are the 2,600-odd positions that Wikibooks'
 | `←` `→` | Step back / forward one move  |
 | `Home`  | Back to the start of the line |
 | `End`   | Jump to the end of the line   |
+
+(Not while you are playing an opening yourself: the board is yours then.)
 
 The delay and the sound setting are remembered between visits. The site follows the system's light
 or dark colour scheme and its reduced-motion setting, works on a phone, and announces each move to
@@ -86,8 +91,9 @@ TypeScript, built with Vite, with no UI framework and no runtime dependencies.
 | `src/catalog/`    | Collection → section → group → family → line tree, and search                                  |
 | `src/statistics/` | What the games say of an opening, and how often it is played on a scale of factors of ten      |
 | `src/chess/`      | A small board model: enough to play a known-legal line and say what each move did              |
-| `src/board/`      | The board on screen: pieces, highlight, arrow, slides — and its piece sets and board themes    |
+| `src/board/`      | The board on screen: pieces, highlight, arrow, slides, pieces moved by hand — and its looks    |
 | `src/playback/`   | The player: the schedule of a move's three beats and the play/pause/step/seek state            |
+| `src/practice/`   | The visitor at the board: three rounds of a line with less help in each, wrong moves refused   |
 | `src/audio/`      | Sound effects, synthesised with the Web Audio API — there are no audio files                   |
 | `src/ui/`         | Catalog, opening header, move list, transport bar, keyboard shortcuts, screen-reader announcer |
 | `src/app.ts`      | Wires it all together; the address (`#/<opening id>`) is the source of truth for what is shown |
@@ -134,6 +140,42 @@ The browser tests need Chromium once: `npx playwright install chromium`.
   effects, which are rendered by the browser's audio engine and measured.
 - **`tests/e2e/*.spec.ts`** drive the production build with Playwright: whole journeys, layouts at
   phone, tablet and desktop sizes, and automated accessibility checks (axe).
+
+## Playing an opening
+
+**Play this Opening** is under the board whenever an opening is on it. Choose **As White** or
+**As Black** beside it and press it: the demonstration stops, the pieces are set up, the board
+turns to face the side you chose, and you play the opening **three times** while the other side
+is played for you. **Cancel**, which takes the button's place, gives the board back at any
+point; so does choosing another opening.
+
+| Round | What the board shows you                                                     |
+| ----- | ---------------------------------------------------------------------------- |
+| 1     | The piece to move is marked, and a **ghost** of it stands where it is to go. |
+| 2     | Only the piece to move is marked.                                            |
+| 3     | Nothing. The move is yours to remember.                                      |
+
+**Moving.** Drag a piece, or click it and then the square it goes to; on a phone, tap the one
+and then the other. Only your own pieces can be picked up, and only when it is your move.
+
+**A wrong move** — any move but the line's, in any round — gets an angry sound and a shake of
+the board, and the piece goes back where you picked it up. The move is then asked for again.
+The bar says so in words as well, and where the system asks for reduced motion the board is
+ringed in red and keeps still.
+
+**What counts as the move.** Nothing judges whether a move is legal: the site still has no rules
+engine in the browser, and needs none, since a move is right if it is the line's and wrong
+otherwise ([`src/practice/practice.ts`](src/practice/practice.ts)). Castling is the king's move
+of two squares, or the king put down on its rook. A pawn that reaches the last rank becomes
+what the line makes it.
+
+**Meanwhile**, the playback buttons and their keys are out of use, and the list of moves fills
+in as the moves are made, like a scoresheet: with the whole line printed beside the board, the
+third round would not be from memory. When the three rounds are over the bar says so, the board
+turns back the way it faced, and everything is as it was.
+
+The pieces cannot yet be moved from the keyboard: to assistive technology the board is a
+single image, and the moves are announced as they are made.
 
 ## Appearances
 

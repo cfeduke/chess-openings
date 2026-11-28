@@ -213,7 +213,9 @@ describe('shaking the board in a real browser', () => {
   it('shakes again when it is shaken while still shaking', async () => {
     const { view } = mount();
     const started = vi.fn();
-    view.element.addEventListener('animationstart', started);
+    view.element.addEventListener('animationstart', (event) => {
+      if (event.animationName === 'board-shake') started();
+    });
 
     view.shake();
     await expect.poll(() => started.mock.calls.length).toBe(1);

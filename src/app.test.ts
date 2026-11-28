@@ -880,17 +880,18 @@ describe('playing the opening oneself', () => {
   it('is offered under the board, once there is an opening to play', async () => {
     const { ready, $, chooseItalian } = mount();
     await ready;
+    const bar = $('.stage .practice');
     const start = $<HTMLButtonElement>('.stage .practice__start');
     const board = $('.stage .board');
 
-    expect(start?.textContent).toBe('Play this Opening');
-    expect(start?.disabled).toBe(true);
+    expect(bar?.hidden).toBe(true);
     expect(
       board && start && board.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     chooseItalian();
-    expect(start?.disabled).toBe(false);
+    expect(bar?.hidden).toBe(false);
+    expect(start?.textContent).toBe('Play this Opening');
   });
 
   it('stops the demonstration, sets the pieces up and hands them over', async () => {

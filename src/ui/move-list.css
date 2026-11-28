@@ -88,6 +88,11 @@
   line-height: 1.2;
 }
 
+/* Veiled, the list keeps the moves still to come to itself: their places stay, empty. */
+.move--ahead {
+  visibility: hidden;
+}
+
 /*
  * The move the board is pointing out, about to be made: outlined, with a tint that pulses. The
  * tint is a layer of its own so that only its opacity animates.

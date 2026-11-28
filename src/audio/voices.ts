@@ -137,6 +137,8 @@ function bell(
   });
 }
 
+const G3 = 196;
+const G_SHARP_3 = 207.65;
 const E5 = 659.25;
 const A5 = 880;
 const B5 = 987.77;
@@ -166,6 +168,24 @@ const VOICES: Record<SoundCue, (context: BaseAudioContext, output: AudioNode, at
       bell(context, output, at, E5, 0.14, 0.5);
       bell(context, output, at + 0.13, A5, 0.14, 0.55);
       bell(context, output, at + 0.26, C_SHARP_6, 0.15, 0.8);
+    },
+
+    // A growl: two rough voices a semitone apart, which grate on each other, sinking together.
+    wrong: (context, output, at) => {
+      for (const [pitch, shape, peak] of [
+        [G3, 'sawtooth', 0.3],
+        [G_SHARP_3, 'square', 0.17],
+      ] as const) {
+        note(context, output, {
+          at,
+          from: pitch,
+          to: pitch * 0.6,
+          shape,
+          peak,
+          attack: 0.01,
+          decay: 0.3,
+        });
+      }
     },
   };
 

@@ -72,7 +72,10 @@ async function countShakes(page: Page) {
     window.shakes = 0;
     const board = document.querySelector('.board');
     board?.addEventListener('animationstart', (event) => {
-      if (event.target === board) window.shakes += 1;
+      // A refusal is two animations at once, of which one is the shake.
+      if (event.target === board && (event as AnimationEvent).animationName === 'board-shake') {
+        window.shakes += 1;
+      }
     });
   });
 }
@@ -91,10 +94,17 @@ test('the bar sits right under the board, as wide as the board', async ({ page }
   await expect(boardOn(page)).toBeInViewport({ ratio: 1 });
 });
 
-test('there is nothing to play until an opening is chosen', async ({ page }) => {
+test('until an opening is chosen there is nothing to play, and the board has the bar’s room', async ({
+  page,
+}) => {
   await page.goto('/');
+  await expect(page.getByRole('list', { name: 'Most played openings' })).toBeVisible();
 
-  await expect(startOn(page)).toBeDisabled();
+  await expect(startOn(page)).toBeHidden();
+  // The board reaches the bottom of its frame: no room is kept for a bar that is not there.
+  const board = await box(boardOn(page));
+  const frame = await box(page.locator('.stage__board'));
+  expect(Math.min(frame.width, frame.height) - board.width).toBeLessThan(1);
 });
 
 test('the first round shows each move with a ghost, and a move made is answered', async ({
