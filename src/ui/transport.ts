@@ -139,6 +139,7 @@ export function createTransport(options: TransportOptions): {
     element,
     focus: () => toggle.focus(),
     lock(next) {
+      if (next === locked) return;
       locked = next;
       render(player.snapshot);
     },

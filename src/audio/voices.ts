@@ -1,4 +1,10 @@
-import type { SoundCue } from '../playback/player.ts';
+/**
+ * What a moment at the board sounds like. A move that gives check is voiced as its own cue
+ * followed by `check`; `wrong` is for a visitor who is playing a line themselves and makes a
+ * move that is not in it.
+ */
+export const SOUND_CUES = ['move', 'capture', 'castle', 'check', 'complete', 'wrong'] as const;
+export type SoundCue = (typeof SOUND_CUES)[number];
 
 /**
  * The sounds, synthesised with the Web Audio API so there are no audio files to ship. They are

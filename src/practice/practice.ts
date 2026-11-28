@@ -1,8 +1,9 @@
+import type { SoundCue } from '../audio/voices.ts';
 import type { BoardView } from '../board/board-view.ts';
 import type { Orientation } from '../board/geometry.ts';
 import type { Color, Square } from '../chess/board.ts';
 import type { TimelineMove } from '../chess/timeline.ts';
-import type { Player, SoundCue } from '../playback/player.ts';
+import type { Player } from '../playback/player.ts';
 
 /**
  * What the board does to help in each round: marks the piece to move and stands a ghost of it
@@ -73,12 +74,9 @@ interface PracticeOptions {
   sound?: (cue: SoundCue) => void;
 }
 
-/** Whose move the `ply`th of a line is. */
-const mover = (ply: number): Color => (ply % 2 === 0 ? 'w' : 'b');
-
 /** Whether `color` has a move to make in a line of `moves`. */
-export function canPlay(moves: readonly unknown[], color: Color): boolean {
-  return moves.length > (color === 'w' ? 0 : 1);
+export function canPlay(moves: readonly Pick<TimelineMove, 'piece'>[], color: Color): boolean {
+  return moves.some(({ piece }) => piece.color === color);
 }
 
 const IDLE: PracticeSnapshot = { playing: false, completed: false };
@@ -125,9 +123,14 @@ export function createPractice({ player, board, sound = () => {} }: PracticeOpti
       if (!state.missed) become({ ...state, missed: true });
       return false;
     }
+    play();
+    return true;
+  };
+
+  /** Makes the move of the line that is due, and asks for the one after it. */
+  const play = () => {
     player.stepForward();
     next();
-    return true;
   };
 
   /** Asks for the move that is now due: of the visitor, of the other side, or of nobody. */
@@ -140,7 +143,7 @@ export function createPractice({ player, board, sound = () => {} }: PracticeOpti
       board.setInteraction(null);
       become({ ...state, turn: 'over', missed: false });
       wait(LANDING_MS, endRound);
-    } else if (mover(ply) === state.color) {
+    } else if (move.piece.color === state.color) {
       if (state.help !== 'none') board.highlight(move.from);
       if (state.help === 'ghost') {
         board.showGhost({ ...move.piece, type: move.promotion ?? move.piece.type }, move.to);
@@ -150,10 +153,7 @@ export function createPractice({ player, board, sound = () => {} }: PracticeOpti
     } else {
       board.setInteraction(null);
       become({ ...state, turn: 'theirs', missed: false });
-      wait(REPLY_MS, () => {
-        player.stepForward();
-        next();
-      });
+      wait(REPLY_MS, play);
     }
   };
 

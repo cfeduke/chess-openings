@@ -88,7 +88,7 @@
   line-height: 1.2;
 }
 
-/* Veiled, the list keeps the moves still to come to itself: their places stay, empty. */
+/* Veiled (see `veil`), the list keeps the moves still to come to itself: their places stay, empty. */
 .move--ahead {
   visibility: hidden;
 }

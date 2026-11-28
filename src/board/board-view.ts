@@ -185,14 +185,9 @@ export function createBoardView(
     aimArrow();
   };
 
-  /**
-   * Finishes the last animated change: captured pieces go, moving pieces settle. Whoever calls
-   * this goes on to put every piece where it belongs, a piece that was astray among them.
-   */
+  /** Finishes the last animated change: captured pieces go, moving pieces settle. */
   const settle = () => {
     clearTimeout(settling);
-    clearTimeout(returning);
-    astray = undefined;
     for (const captured of leaving) captured.remove();
     leaving = [];
     holdMoving([]);
@@ -235,6 +230,7 @@ export function createBoardView(
     sendBack();
     choose();
     put(piece, to);
+    // Nothing of this move is left to do if it stands: whoever said so has shown what it led to.
     if (interaction?.attempt(from, to)) return;
     // It is seen to land where it was put before it goes back.
     astray = piece;
@@ -251,35 +247,32 @@ export function createBoardView(
     );
   };
 
-  /** Ends the press under way, wherever the pointer is. */
-  const letGo = () => {
-    press?.over.abort();
-    press = undefined;
-    holdDragging([]);
-  };
-
   const onDrag = (event: PointerEvent) => {
     if (!press) return;
-    const carried = Math.hypot(event.clientX - press.x, event.clientY - press.y);
-    if (!press.dragging && carried < DRAG_SLOP) return;
-    press.dragging = true;
-    holdDragging([press.piece.element]);
+    if (!press.dragging) {
+      const carried = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+      if (carried < DRAG_SLOP) return;
+      press.dragging = true;
+      holdDragging([press.piece.element]);
+    }
     // Under the pointer by its middle, measured in pixels from the board's corner.
     const { left, top, width } = element.getBoundingClientRect();
     const half = width / 16;
     press.piece.element.style.translate = `${event.clientX - left - half}px ${event.clientY - top - half}px`;
   };
 
-  const onRelease = (event: PointerEvent) => {
+  /** Ends the press under way: the piece is let go over `to`, or with none, taken from the hand. */
+  const drop = (to?: Square) => {
     if (!press) return;
-    const { piece, dragging, wasChosen } = press;
-    letGo();
+    const { piece, dragging, wasChosen, over } = press;
+    over.abort();
+    press = undefined;
+    holdDragging([]);
     if (!dragging) {
       // A click: it picked the piece up, unless it was picked up already, when it puts it down.
       if (wasChosen) choose();
       return;
     }
-    const to = event.type === 'pointerup' ? squareUnder(event) : undefined;
     if (to && to !== piece.square) {
       tryMove(piece, to);
     } else {
@@ -305,8 +298,8 @@ export function createBoardView(
       choose(piece);
       // The pointer may leave the board with the piece: the window hears where it goes.
       window.addEventListener('pointermove', onDrag, { signal: over.signal });
-      window.addEventListener('pointerup', onRelease, { signal: over.signal });
-      window.addEventListener('pointercancel', onRelease, { signal: over.signal });
+      window.addEventListener('pointerup', (up) => drop(squareUnder(up)), { signal: over.signal });
+      window.addEventListener('pointercancel', () => drop(), { signal: over.signal });
     } else if (chosen && square) {
       tryMove(chosen, square);
     } else {
@@ -347,6 +340,7 @@ export function createBoardView(
 
     setPosition(position, { lastMove, durationMs = 0 } = {}) {
       settle();
+      sendBack();
       clearAnnotations();
       element.style.setProperty('--move-ms', `${durationMs}ms`);
       const animated = durationMs > 0;
@@ -426,11 +420,9 @@ export function createBoardView(
 
     setInteraction(next) {
       // Whatever the visitor had in hand goes back where it stood.
-      const dragged = press?.dragging ? press.piece : undefined;
-      letGo();
+      drop();
       choose();
       sendBack();
-      if (dragged) put(dragged, dragged.square);
 
       interaction = next;
       if (next) element.dataset.movable = next.color;
@@ -442,6 +434,7 @@ export function createBoardView(
       orientation = next;
       // A turn is not a move: nothing slides, and anything mid-slide arrives at once.
       settle();
+      sendBack();
       element.style.setProperty('--move-ms', '0ms');
       layOut();
     },

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SoundCue } from '../playback/player.ts';
-import { scheduleCue } from './voices.ts';
+import { type SoundCue, scheduleCue } from './voices.ts';
 
 const SAMPLE_RATE = 44_100;
 

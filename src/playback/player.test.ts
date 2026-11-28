@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXCHANGE_SPANISH, ITALIAN_GAME } from '../../tests/support/lines.ts';
+import type { SoundCue } from '../audio/voices.ts';
 import { buildTimeline, type Timeline } from '../chess/timeline.ts';
-import { createPlayer, type PlayerBoard, type SoundCue } from './player.ts';
+import { createPlayer, type PlayerBoard } from './player.ts';
 
 const italian = buildTimeline(ITALIAN_GAME);
 const eventful = buildTimeline(EXCHANGE_SPANISH);

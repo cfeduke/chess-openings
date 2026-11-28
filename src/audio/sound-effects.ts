@@ -1,6 +1,5 @@
-import type { SoundCue } from '../playback/player.ts';
 import type { Preference } from '../preferences.ts';
-import { scheduleCue } from './voices.ts';
+import { type SoundCue, scheduleCue } from './voices.ts';
 
 export interface SoundEffects {
   readonly muted: boolean;

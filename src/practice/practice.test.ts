@@ -4,19 +4,19 @@ import {
   firstMoves,
   ITALIAN_GAME,
   ITALIAN_MOVES as italian,
+  type Line,
 } from '../../tests/support/lines.ts';
+import type { SoundCue } from '../audio/voices.ts';
 import type { BoardInteraction } from '../board/board-view.ts';
 import type { Orientation } from '../board/geometry.ts';
-import type { Color } from '../chess/board.ts';
+import type { Color, Square } from '../chess/board.ts';
 import { buildTimeline } from '../chess/timeline.ts';
-import { createPlayer, type SoundCue } from '../playback/player.ts';
+import { createPlayer } from '../playback/player.ts';
 import { canPlay, createPractice, type PracticeSnapshot, ROUNDS } from './practice.ts';
 
 /** How long the other side takes to reply, and longer than a round takes to give way to the next. */
 const REPLY = 1000;
 const BETWEEN_ROUNDS = 3000;
-
-type Line = Parameters<typeof buildTimeline>[0];
 
 /** A practice on a real player, with a board that only records what it is asked. */
 function setup(line: Line = ITALIAN_GAME, facing: Orientation = 'white') {
@@ -48,12 +48,9 @@ function setup(line: Line = ITALIAN_GAME, facing: Orientation = 'white') {
   practice.subscribe((snapshot) => seen.push(snapshot));
 
   /** The visitor puts the piece on `from` down on `to`; says whether the board let it stand. */
-  const move = (from: string, to: string) => {
+  const move = (from: Square, to: Square) => {
     if (!interaction) throw new Error('the board is not the visitor’s to move on');
-    return interaction.attempt(
-      from as Parameters<BoardInteraction['attempt']>[0],
-      to as Parameters<BoardInteraction['attempt']>[1],
-    );
+    return interaction.attempt(from, to);
   };
   /** Plays every move of the visitor's in the round, right, letting the other side reply. */
   const playRound = (color: Color) => {

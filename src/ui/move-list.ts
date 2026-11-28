@@ -90,8 +90,8 @@ export function createMoveList(player: Player): {
   return {
     element,
     veil(next) {
+      if (next === veiled) return;
       veiled = next;
-      element.classList.toggle('move-list--veiled', veiled);
       // Out of reach as well as out of sight: a move that is there is not there to be gone to.
       list.toggleAttribute('inert', veiled);
       render(player.snapshot);

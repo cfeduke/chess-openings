@@ -172,7 +172,8 @@ describe('veiled, while the visitor plays the line', () => {
     veil(true);
 
     expect(readable()).toEqual(['Start', 'e4', 'e5']);
-    expect(element.classList.contains('move-list--veiled')).toBe(true);
+    // Their places are kept: the list does not close up around what is missing.
+    expect(element.querySelectorAll('.move')).toHaveLength(6);
   });
 
   it('fills in like a scoresheet, a move at a time', () => {
@@ -224,7 +225,6 @@ describe('veiled, while the visitor plays the line', () => {
     veil(false);
 
     expect(readable()).toEqual(['Start', 'e4', 'e5', 'Nf3', 'Nc6', 'Bc4']);
-    expect(element.classList.contains('move-list--veiled')).toBe(false);
     expect(element.querySelector('.move-list__moves')?.hasAttribute('inert')).toBe(false);
     moves()[4]?.click();
     expect(player.seek).toHaveBeenCalledWith(4);

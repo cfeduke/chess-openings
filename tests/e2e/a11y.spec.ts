@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import {
   arriveAt,
@@ -10,18 +9,9 @@ import {
   startWithDelay,
   stepInto,
   tabsOn,
+  violations,
   volumeTabsOn,
 } from './support.ts';
-
-/** Runs the axe accessibility checks over the page and returns what they object to. */
-async function violations(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  return results.violations.map(
-    ({ id, help, nodes }) => `${id}: ${help} (${nodes.map((node) => node.target).join(', ')})`,
-  );
-}
 
 /** The Italian Game, three moves in and paused: its group is open in the catalog. */
 async function watchItalianGame(page: Page) {

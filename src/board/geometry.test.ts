@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FILES, RANKS } from '../chess/board.ts';
 import { arrowGeometry, cellSquare, squareCell } from './geometry.ts';
 
 describe('squareCell', () => {
@@ -29,9 +30,9 @@ describe('cellSquare', () => {
 
   it('undoes squareCell, for every square and either way round', () => {
     for (const orientation of ['white', 'black'] as const) {
-      for (const file of 'abcdefgh') {
-        for (const rank of '12345678') {
-          const square = `${file}${rank}` as Parameters<typeof squareCell>[0];
+      for (const file of FILES) {
+        for (const rank of RANKS) {
+          const square = `${file}${rank}` as const;
           expect(cellSquare(squareCell(square, orientation), orientation)).toBe(square);
         }
       }

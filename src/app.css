@@ -136,18 +136,20 @@
 
 /*
  * The board and the bar under it, which is as wide as the board is. While the bar is there,
- * what it takes of the frame's height — a row of controls and the gap — comes off the board.
+ * what it takes of the frame's height comes off the board: the gap, and the row of controls
+ * that is the `min-height` of `.practice`.
  */
 .stage__play {
+  --bar-gap: 0.5rem;
   --under-board: 0rem;
 
   display: grid;
-  gap: 0.5rem;
+  gap: var(--bar-gap);
   width: min(100cqw, 100cqh - var(--under-board));
 }
 
 .stage__play:has(.practice:not([hidden])) {
-  --under-board: 3rem;
+  --under-board: calc(2.5rem + var(--bar-gap));
 }
 
 .stage__play .board {

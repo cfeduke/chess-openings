@@ -1,7 +1,7 @@
 import { buildTimeline } from '../../src/chess/timeline.ts';
 import type { Opening } from '../../src/data/opening.ts';
 
-type Line = Pick<Opening, 'san' | 'uci'>;
+export type Line = Pick<Opening, 'san' | 'uci'>;
 
 /** 1. e4 e5 2. Nf3 Nc6 3. Bc4 — five quiet moves. */
 export const ITALIAN_GAME: Line = {

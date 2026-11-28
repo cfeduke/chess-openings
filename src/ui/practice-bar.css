@@ -30,7 +30,7 @@
   font-weight: 600;
 }
 
-.practice__start:hover:not(:disabled) {
+.practice__start:hover {
   background: color-mix(in srgb, var(--accent) 86%, var(--ink));
 }
 

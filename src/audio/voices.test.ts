@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { asAudioContext, FakeAudioContext } from '../../tests/support/fake-audio.ts';
-import { SOUND_CUES, type SoundCue } from '../playback/player.ts';
-import { scheduleCue } from './voices.ts';
+import { SOUND_CUES, type SoundCue, scheduleCue } from './voices.ts';
 
 const AT = 10;
 

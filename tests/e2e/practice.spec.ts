@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import {
   arriveAt,
@@ -8,9 +7,11 @@ import {
   controlsOn,
   ITALIAN_GAME,
   movesOn,
+  overflowsSideways,
   PHONE,
   pieceFrom,
   squareOn,
+  violations,
 } from './support.ts';
 
 declare global {
@@ -268,11 +269,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await drag(page, 'd2', 'd4');
     await expect(statusOn(page)).toContainText('That is not the move');
 
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .analyze();
-
-    expect(results.violations.map(({ id, help }) => `${id}: ${help}`)).toEqual([]);
+    expect(await violations(page)).toEqual([]);
   });
 }
 
@@ -323,11 +320,7 @@ test.describe('on a phone', () => {
     const cancel = await box(cancelOn(page));
     expect(cancel.x + cancel.width).toBeLessThanOrEqual(viewport.width);
     expect(cancel.height).toBeGreaterThanOrEqual(40);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      ),
-    ).toBe(false);
+    expect(await overflowsSideways(page)).toBe(false);
   });
 
   test('a piece is moved by tapping it and then its square', async ({ page }) => {
