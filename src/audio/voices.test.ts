@@ -81,6 +81,28 @@ describe('what tells the cues apart', () => {
   });
 });
 
+describe('the sound of a move that was not the one', () => {
+  const voices = schedule('wrong').context.oscillators;
+
+  it('is a growl: rough, low and falling, with no knock of wood in it', () => {
+    expect(schedule('wrong').context.bufferSources).toHaveLength(0);
+    expect(voices.length).toBeGreaterThanOrEqual(2);
+    for (const voice of voices) {
+      const [from, to] = voice.frequency.scheduled as [number, number];
+      expect(voice.type).not.toBe('sine');
+      expect(from).toBeLessThan(260);
+      expect(to).toBeLessThan(from);
+    }
+  });
+
+  it('is two voices too close together to agree', () => {
+    const [first, second] = voices.map((voice) => voice.frequency.scheduled[0] as number).sort();
+
+    expect(first).not.toBe(second);
+    expect((second as number) / (first as number)).toBeLessThan(1.1);
+  });
+});
+
 describe('noise', () => {
   it('is generated once per audio context, however many knocks are played', () => {
     const { context } = schedule('move', 'capture', 'castle', 'move');

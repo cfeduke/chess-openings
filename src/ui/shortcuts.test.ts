@@ -129,6 +129,28 @@ describe('keyboard shortcuts', () => {
     expect(player.toggle).not.toHaveBeenCalled();
   });
 
+  it('do nothing while the board is held by someone else, and leave the keys alone', () => {
+    const { player } = fakePlayer({ moves: italian, ply: 2 });
+    let held = true;
+    unbound = new AbortController();
+    bindShortcuts(document, player, unbound.signal, () => held);
+    const press = (key: string) =>
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      );
+
+    expect(press(' ')).toBe(true);
+    expect(press('ArrowRight')).toBe(true);
+    expect(press('End')).toBe(true);
+    expect(player.toggle).not.toHaveBeenCalled();
+    expect(player.stepForward).not.toHaveBeenCalled();
+    expect(player.seek).not.toHaveBeenCalled();
+
+    held = false;
+    expect(press('ArrowRight')).toBe(false);
+    expect(player.stepForward).toHaveBeenCalledTimes(1);
+  });
+
   it('need no signal at all', () => {
     const { player } = fakePlayer({ moves: italian });
     const page = new Document();
