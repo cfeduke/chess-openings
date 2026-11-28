@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { devices, type Locator, type Page } from '@playwright/test';
 import { hashForOpening } from '../../src/routing.ts';
 import { delaySetting } from '../../src/settings.ts';
@@ -83,6 +84,20 @@ export async function startWithDelay(page: Page, delayMs: number) {
     delaySetting.key,
     String(delayMs),
   ] as const);
+}
+
+/** Whether the page is wider than the window, so that it scrolls sideways. */
+export const overflowsSideways = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+
+/** Runs the axe accessibility checks over the page and returns what they object to. */
+export async function violations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  return results.violations.map(
+    ({ id, help, nodes }) => `${id}: ${help} (${nodes.map((node) => node.target).join(', ')})`,
+  );
 }
 
 /** One thing that happened on the board, with what the rest of the page showed at that instant. */

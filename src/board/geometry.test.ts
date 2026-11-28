@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { arrowGeometry, squareCell } from './geometry.ts';
+import { FILES, RANKS } from '../chess/board.ts';
+import { arrowGeometry, cellSquare, squareCell } from './geometry.ts';
 
 describe('squareCell', () => {
   it('puts a1 at the bottom left and h8 at the top right from White’s side', () => {
@@ -12,6 +13,38 @@ describe('squareCell', () => {
     expect(squareCell('a1', 'black')).toEqual({ column: 7, row: 0 });
     expect(squareCell('h8', 'black')).toEqual({ column: 0, row: 7 });
     expect(squareCell('e4', 'black')).toEqual({ column: 3, row: 3 });
+  });
+});
+
+describe('cellSquare', () => {
+  it('names the square that is drawn in a cell, from White’s side', () => {
+    expect(cellSquare({ column: 0, row: 7 }, 'white')).toBe('a1');
+    expect(cellSquare({ column: 7, row: 0 }, 'white')).toBe('h8');
+    expect(cellSquare({ column: 4, row: 4 }, 'white')).toBe('e4');
+  });
+
+  it('names it from Black’s side', () => {
+    expect(cellSquare({ column: 7, row: 0 }, 'black')).toBe('a1');
+    expect(cellSquare({ column: 3, row: 3 }, 'black')).toBe('e4');
+  });
+
+  it('undoes squareCell, for every square and either way round', () => {
+    for (const orientation of ['white', 'black'] as const) {
+      for (const file of FILES) {
+        for (const rank of RANKS) {
+          const square = `${file}${rank}` as const;
+          expect(cellSquare(squareCell(square, orientation), orientation)).toBe(square);
+        }
+      }
+    }
+  });
+
+  it('names nothing for a cell that is off the board, or is not a cell at all', () => {
+    expect(cellSquare({ column: -1, row: 3 }, 'white')).toBeUndefined();
+    expect(cellSquare({ column: 8, row: 3 }, 'white')).toBeUndefined();
+    expect(cellSquare({ column: 3, row: 8 }, 'black')).toBeUndefined();
+    expect(cellSquare({ column: Number.NaN, row: 0 }, 'white')).toBeUndefined();
+    expect(cellSquare({ column: 2.5, row: 0 }, 'white')).toBeUndefined();
   });
 });
 

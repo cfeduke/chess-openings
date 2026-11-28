@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   arriveAt,
   boardOn,
@@ -10,13 +10,11 @@ import {
   movesOn,
   NAJDORF,
   openingNameOn,
+  overflowsSideways,
   PHONE,
   pieceFrom,
   stepInto,
 } from './support.ts';
-
-const overflowsSideways = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
 test.describe('on a phone', () => {
   test.use(PHONE);

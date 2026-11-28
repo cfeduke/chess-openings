@@ -9,6 +9,7 @@ import { loadDetail, loadOpenings, loadStatistics } from './data/load.ts';
 import type { DataSource, Opening, OpeningsDataset } from './data/opening.ts';
 import { el } from './dom.ts';
 import { createPlayer } from './playback/player.ts';
+import { createPractice } from './practice/practice.ts';
 import { hashForOpening, openingIdFromHash } from './routing.ts';
 import { appearanceSetting, delaySetting, mutedSetting } from './settings.ts';
 import type { DetailChunk, GamesSource, StatisticsData } from './statistics/data.ts';
@@ -20,6 +21,7 @@ import { createCatalog } from './ui/catalog.ts';
 import { mostPlayedIn, mostPlayedPage } from './ui/most-played.ts';
 import { createMoveList } from './ui/move-list.ts';
 import { createOpeningHeader } from './ui/opening-header.ts';
+import { createPracticeBar } from './ui/practice-bar.ts';
 import { bindShortcuts } from './ui/shortcuts.ts';
 import { createStatisticsPanel } from './ui/statistics-panel.ts';
 import { createTransport } from './ui/transport.ts';
@@ -131,6 +133,17 @@ export async function mountApp(root: HTMLElement, options: AppOptions = {}): Pro
     },
   });
 
+  // The visitor can take the board and play the opening themselves. While they have it, the
+  // player is theirs to move with and nobody else's: its buttons and keys are out of use, and
+  // the list of moves keeps what is still to come to itself.
+  const practice = createPractice({ player, board, sound: sounds.play });
+  const practiceBar = createPracticeBar({ player, practice });
+  practice.subscribe(({ playing }) => {
+    transport.lock(playing);
+    moveList.veil(playing);
+  });
+  signal?.addEventListener('abort', practice.cancel);
+
   /** Puts `opening` on the board, by way of the address. Nothing can be opened until the catalog is. */
   let open = (_opening: Opening) => {};
   const header = createOpeningHeader({ onSelect: (opening) => open(opening) });
@@ -139,7 +152,11 @@ export async function mountApp(root: HTMLElement, options: AppOptions = {}): Pro
     'section',
     { class: 'stage', 'aria-label': 'Board' },
     header.element,
-    el('div', { class: 'stage__board' }, board.element),
+    el(
+      'div',
+      { class: 'stage__board' },
+      el('div', { class: 'stage__play' }, board.element, practiceBar.element),
+    ),
   );
   const catalogPanel = el('aside', { class: 'catalog-panel' });
 
@@ -150,7 +167,7 @@ export async function mountApp(root: HTMLElement, options: AppOptions = {}): Pro
   for (const gesture of ['click', 'keydown'] as const) {
     document.addEventListener(gesture, sounds.wake, { signal });
   }
-  bindShortcuts(document, player, signal);
+  bindShortcuts(document, player, signal, () => practice.snapshot.playing);
 
   root.classList.add('app');
   root.replaceChildren(
@@ -243,6 +260,8 @@ export async function mountApp(root: HTMLElement, options: AppOptions = {}): Pro
       header.show(place);
       showNumbers(place);
       catalogView.show(opening ?? null);
+      // The rounds were of the opening that was on the board: they go with it.
+      practice.cancel();
       document.title = opening ? `${name} (${opening.eco}) — Chess Openings` : siteTitle;
       player.load(buildTimeline(opening ?? NO_LINE));
       if (!opening || !name) return;

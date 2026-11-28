@@ -849,3 +849,150 @@ describe('the statistics of the opening on the board', () => {
     expect(squareOf('e2')).toBe('e4');
   });
 });
+
+describe('playing the opening oneself', () => {
+  /** The Italian Game on the board, with what a test of the practice wants to look at. */
+  async function atTheBoard() {
+    const mounted = mount(hashForOpening(ITALIAN.id));
+    await mounted.ready;
+    const { $, root } = mounted;
+    const button = (selector: string) => {
+      const found = $<HTMLButtonElement>(selector);
+      if (!found) throw new Error(`nothing matches ${selector}`);
+      return found;
+    };
+    return {
+      ...mounted,
+      start: button('.practice__start'),
+      cancel: button('.practice__cancel'),
+      side: $<HTMLSelectElement>('.practice__side') as HTMLSelectElement,
+      playback: (name: string) => button(`[aria-label="Playback"] button[aria-label="${name}"]`),
+      /** Whose pieces the board lets the visitor pick up. */
+      movable: () => $('.board')?.dataset.movable,
+      /** The moves that can be read in the list. */
+      listed: () =>
+        [...root.querySelectorAll('.move-list .move:not(.move--ahead)')].map(
+          (move) => move.textContent,
+        ),
+    };
+  }
+
+  it('is offered under the board, once there is an opening to play', async () => {
+    const { ready, $, chooseItalian } = mount();
+    await ready;
+    const bar = $('.stage .practice');
+    const start = $<HTMLButtonElement>('.stage .practice__start');
+    const board = $('.stage .board');
+
+    expect(bar?.hidden).toBe(true);
+    expect(
+      board && start && board.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    chooseItalian();
+    expect(bar?.hidden).toBe(false);
+    expect(start?.textContent).toBe('Play this Opening');
+  });
+
+  it('stops the demonstration, sets the pieces up and hands them over', async () => {
+    const { start, squareOf, movable } = await atTheBoard();
+    vi.advanceTimersByTime(1500);
+    expect(squareOf('e2')).toBe('e4');
+
+    start.click();
+
+    expect(squareOf('e2')).toBe('e2');
+    expect(movable()).toBe('w');
+    vi.advanceTimersByTime(20_000);
+    expect(squareOf('e2')).toBe('e2');
+  });
+
+  it('shows the first move of the first round: the piece marked, its ghost where it goes', async () => {
+    const { start, $, text } = await atTheBoard();
+
+    start.click();
+
+    expect($('.square--highlight')?.dataset.square).toBe('e2');
+    expect($('.ghost')?.dataset.square).toBe('e4');
+    expect(text('.practice__round')).toBe('Round 1 of 3');
+  });
+
+  it('puts the playback buttons and their keys out of use', async () => {
+    const { start, playback, squareOf } = await atTheBoard();
+
+    start.click();
+
+    expect(playback('Play').disabled).toBe(true);
+    expect(playback('Step forward').disabled).toBe(true);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    vi.advanceTimersByTime(5000);
+    expect(squareOf('e2')).toBe('e2');
+  });
+
+  it('keeps the moves to come out of the list', async () => {
+    const { start, listed } = await atTheBoard();
+    expect(listed()).toEqual(['Start', 'e4', 'e5', 'Nf3', 'Nc6', 'Bc4']);
+
+    start.click();
+
+    expect(listed()).toEqual(['Start']);
+  });
+
+  it('plays Black from Black’s side, once White has moved', async () => {
+    const { start, side, $, squareOf, movable } = await atTheBoard();
+    side.value = 'b';
+
+    start.click();
+    expect($('.square[data-square="a1"]')?.style.translate).toBe('700% 0%');
+    expect(movable()).toBeUndefined();
+
+    vi.advanceTimersByTime(1000);
+    expect(squareOf('e2')).toBe('e4');
+    expect(movable()).toBe('b');
+    expect($('.ghost')?.dataset.square).toBe('e5');
+  });
+
+  it('gives everything back when it is cancelled', async () => {
+    const { start, cancel, side, $, movable, listed, playback } = await atTheBoard();
+    side.value = 'b';
+    start.click();
+    vi.advanceTimersByTime(1000);
+
+    cancel.click();
+
+    expect(movable()).toBeUndefined();
+    expect($('.ghost')).toBeNull();
+    expect($('.square--highlight')).toBeNull();
+    expect($('.square[data-square="a1"]')?.style.translate).toBe('0% 700%');
+    expect(listed()).toEqual(['Start', 'e4', 'e5', 'Nf3', 'Nc6', 'Bc4']);
+    expect(playback('Play').disabled).toBe(false);
+    expect(start.hidden).toBe(false);
+    expect(cancel.hidden).toBe(true);
+  });
+
+  it('ends when another opening is put on the board, which is then played as usual', async () => {
+    const { start, cancel, movable, text, squareOf, listed } = await atTheBoard();
+    start.click();
+
+    history.pushState(null, '', `/${hashForOpening(NAJDORF.id)}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    expect(text('.opening__family')).toBe('Sicilian Defense');
+    expect(movable()).toBeUndefined();
+    expect(cancel.hidden).toBe(true);
+    expect(listed()).toHaveLength(11);
+    vi.advanceTimersByTime(1500);
+    expect(squareOf('e2')).toBe('e4');
+  });
+
+  it('ends when the page is taken down', async () => {
+    const { start, movable } = await atTheBoard();
+    start.click();
+    expect(movable()).toBe('w');
+
+    unmount.abort();
+
+    expect(movable()).toBeUndefined();
+  });
+});

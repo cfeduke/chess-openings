@@ -1,0 +1,67 @@
+/*
+ * Under the board and as wide as it: the offer to play the opening oneself or, while it is
+ * being played, how that is going and a way out. One row where there is room for it.
+ */
+.practice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 2.5rem;
+}
+
+.practice[hidden] {
+  display: none;
+}
+
+.practice__start,
+.practice__side,
+.practice__cancel {
+  height: 40px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.practice__start {
+  padding: 0 16px;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.practice__start:hover {
+  background: color-mix(in srgb, var(--accent) 86%, var(--ink));
+}
+
+.practice__side,
+.practice__cancel {
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  background-color: var(--paper);
+  color: var(--ink);
+}
+
+.practice__cancel {
+  margin-left: auto;
+  padding: 0 14px;
+}
+
+.practice__cancel:hover {
+  background-color: var(--accent-soft);
+}
+
+/* What it says takes the room the controls leave, and a row of its own where that is too little. */
+.practice__status {
+  flex: 1 1 9rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+.practice__round {
+  color: var(--ink);
+  white-space: nowrap;
+}

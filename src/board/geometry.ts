@@ -1,4 +1,4 @@
-import type { Square } from '../chess/board.ts';
+import { FILES, RANKS, type Square } from '../chess/board.ts';
 
 /** Whose side of the board is at the bottom of the screen. */
 export type Orientation = 'white' | 'black';
@@ -15,6 +15,13 @@ export function squareCell(square: Square, orientation: Orientation): Cell {
   return orientation === 'white'
     ? { column: file, row: 7 - rank }
     : { column: 7 - file, row: rank };
+}
+
+/** The square drawn in a cell: `squareCell` the other way round. A cell off the board has none. */
+export function cellSquare({ column, row }: Cell, orientation: Orientation): Square | undefined {
+  const file = FILES[orientation === 'white' ? column : 7 - column];
+  const rank = RANKS[orientation === 'white' ? 7 - row : row];
+  return file && rank && `${file}${rank}`;
 }
 
 export interface Point {

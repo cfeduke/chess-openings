@@ -6,11 +6,17 @@ import { createMoveList } from './move-list.ts';
 
 function setup(initial: Parameters<typeof fakePlayer>[0] = { moves: italian }) {
   const { player, emit } = fakePlayer(initial);
-  const { element } = createMoveList(player);
+  const { element, veil } = createMoveList(player);
   return {
     player,
     emit,
     element,
+    veil,
+    /** The moves that are there to be read. */
+    readable: () =>
+      [...element.querySelectorAll<HTMLButtonElement>('.move:not(.move--ahead)')].map(
+        (move) => move.textContent,
+      ),
     moves: () => [...element.querySelectorAll<HTMLButtonElement>('.move')],
     current: () =>
       [...element.querySelectorAll<HTMLElement>('[aria-current="step"]')].map(
@@ -155,6 +161,82 @@ describe('clicking', () => {
     moves()[0]?.click();
 
     expect(player.seek).toHaveBeenCalledWith(0);
+  });
+});
+
+describe('veiled, while the visitor plays the line', () => {
+  it('shows the moves that have been made and keeps back the ones to come', () => {
+    const { emit, veil, readable, element } = setup();
+    emit({ ply: 2 });
+
+    veil(true);
+
+    expect(readable()).toEqual(['Start', 'e4', 'e5']);
+    // Their places are kept: the list does not close up around what is missing.
+    expect(element.querySelectorAll('.move')).toHaveLength(6);
+  });
+
+  it('fills in like a scoresheet, a move at a time', () => {
+    const { emit, veil, readable } = setup();
+    veil(true);
+    expect(readable()).toEqual(['Start']);
+
+    emit({ ply: 1 });
+    expect(readable()).toEqual(['Start', 'e4']);
+
+    emit({ ply: 3 });
+    expect(readable()).toEqual(['Start', 'e4', 'e5', 'Nf3']);
+  });
+
+  it('keeps them back again when the pieces are set up for another round', () => {
+    const { emit, veil, readable } = setup();
+    veil(true);
+    emit({ ply: 5 });
+
+    emit({ ply: 0 });
+
+    expect(readable()).toEqual(['Start']);
+  });
+
+  it('goes nowhere when a move is clicked', () => {
+    const { player, emit, veil, moves } = setup();
+    emit({ ply: 3 });
+    veil(true);
+
+    moves()[1]?.click();
+    moves()[0]?.click();
+
+    expect(player.seek).not.toHaveBeenCalled();
+  });
+
+  it('is out of reach of the keyboard and of screen readers', () => {
+    const { veil, element } = setup();
+
+    veil(true);
+
+    expect(element.querySelector('.move-list__moves')?.hasAttribute('inert')).toBe(true);
+  });
+
+  it('shows every move again when the veil is lifted', () => {
+    const { player, emit, veil, readable, moves, element } = setup();
+    veil(true);
+    emit({ ply: 1 });
+
+    veil(false);
+
+    expect(readable()).toEqual(['Start', 'e4', 'e5', 'Nf3', 'Nc6', 'Bc4']);
+    expect(element.querySelector('.move-list__moves')?.hasAttribute('inert')).toBe(false);
+    moves()[4]?.click();
+    expect(player.seek).toHaveBeenCalledWith(4);
+  });
+
+  it('veils a line that arrives while it is veiled', () => {
+    const { emit, veil, readable } = setup();
+    veil(true);
+
+    emit({ moves: spanish, ply: 0 });
+
+    expect(readable()).toEqual(['Start']);
   });
 });
 

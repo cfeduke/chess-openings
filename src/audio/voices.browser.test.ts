@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SoundCue } from '../playback/player.ts';
-import { scheduleCue } from './voices.ts';
+import { type SoundCue, scheduleCue } from './voices.ts';
 
 const SAMPLE_RATE = 44_100;
 
@@ -26,6 +25,7 @@ const LONGEST: Record<SoundCue, number> = {
   castle: 0.4,
   check: 0.6,
   complete: 1.6,
+  wrong: 0.5,
 };
 
 describe.each(Object.keys(LONGEST) as SoundCue[])(
@@ -59,5 +59,10 @@ describe('the cues, compared', () => {
 
   it('the closing chime is gentler than the knock of a move', async () => {
     expect(peak(await render('complete'))).toBeLessThan(peak(await render('move')));
+  });
+
+  it('a wrong move is told off for longer, and with more force, than a move is made', async () => {
+    expect(length(await render('wrong'))).toBeGreaterThan(length(await render('move')) + 0.05);
+    expect(rms(await render('wrong'))).toBeGreaterThan(rms(await render('move')) * 1.2);
   });
 });

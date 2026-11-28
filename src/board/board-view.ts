@@ -1,8 +1,28 @@
 import './board.css';
-import { FILES, type Move, type Piece, type Position, RANKS, type Square } from '../chess/board.ts';
+import {
+  type Color,
+  FILES,
+  type Move,
+  type Piece,
+  type Position,
+  RANKS,
+  type Square,
+} from '../chess/board.ts';
 import { el, exclusiveClass, setAttributes } from '../dom.ts';
 import { type Appearance, DEFAULT_APPEARANCE } from './appearance.ts';
-import { arrowGeometry, type Cell, type Orientation, squareCell } from './geometry.ts';
+import { arrowGeometry, type Cell, cellSquare, type Orientation, squareCell } from './geometry.ts';
+
+/** How a visitor is let to move the pieces themselves. */
+export interface BoardInteraction {
+  /** Whose pieces can be picked up. */
+  readonly color: Color;
+  /**
+   * Called when one of them has been put down on another square: dragged there, or clicked and
+   * then the square clicked. Says whether the move stands. If it does, the position it leads to
+   * is for whoever said so to show; if it does not, the piece is sent back where it came from.
+   */
+  attempt(from: Square, to: Square): boolean;
+}
 
 /** The chess board on screen. */
 export interface BoardView {
@@ -23,8 +43,17 @@ export interface BoardView {
   highlight(square: Square): void;
   /** Draws an arrow from one square to another over `durationMs`, replacing any other. */
   showArrow(from: Square, to: Square, options?: { durationMs?: number }): void;
-  /** Removes the highlight and the arrow. */
+  /** Stands a faint `piece` on `square` — where a piece is to go — replacing any other. */
+  showGhost(piece: Pick<Piece, 'color' | 'type'>, square: Square): void;
+  /** Removes the highlight, the arrow and the ghost. */
   clearAnnotations(): void;
+  /** Shakes the board, as at a move that will not do. */
+  shake(): void;
+  /**
+   * Lets the visitor move pieces by hand, or with `null` stops letting them: a piece in the
+   * hand is put back. Nothing is moved for good by this: see `BoardInteraction.attempt`.
+   */
+  setInteraction(interaction: BoardInteraction | null): void;
   setOrientation(orientation: Orientation): void;
   /** Changes the pieces' artwork and the board's colours. What is on the board stays as it is. */
   setAppearance(appearance: Appearance): void;
@@ -40,6 +69,20 @@ const div = (className: string) => el('div', { class: className });
 
 /** Board units with float noise rounded away, for SVG attributes. */
 const unit = (value: number) => Number(value.toFixed(3));
+
+/** How far the pointer must carry a piece, in pixels, before a press on it becomes a drag. */
+const DRAG_SLOP = 4;
+/** How long a piece put down by hand takes to settle on its square, or to go back to its own. */
+const HAND_MS = 160;
+/** How long a piece that may not stay is left where it was put, to be seen there. */
+const REFUSED_FOR_MS = 140;
+
+/** A piece as the view keeps it: its element, where it stands and whose it is. */
+interface PieceOnBoard {
+  readonly element: HTMLElement;
+  square: Square;
+  readonly color: Color;
+}
 
 export function createBoardView(
   options: { orientation?: Orientation; appearance?: Appearance } = {},
@@ -68,16 +111,41 @@ export function createBoardView(
 
   // What is on the board. This is the state; classes and data attributes only reflect it.
   /** One element follows one piece for as long as it is on the board. */
-  const pieces = new Map<Piece['id'], { element: HTMLElement; square: Square }>();
+  const pieces = new Map<Piece['id'], PieceOnBoard>();
   /** Captured pieces that are still fading out. */
   let leaving: HTMLElement[] = [];
   let settling: ReturnType<typeof setTimeout> | undefined;
   let arrow: { from: Square; to: Square; shaft: SVGElement; head: SVGElement } | undefined;
+  let ghost: { element: HTMLElement; square: Square } | undefined;
+
+  // What the visitor is doing with the pieces, while they are let to move them.
+  let interaction: BoardInteraction | null = null;
+  /** The piece picked up by a click: the next click says where it goes. */
+  let chosen: PieceOnBoard | undefined;
+  /** The press under way on a piece, which is a drag once the pointer has carried it. */
+  let press:
+    | {
+        piece: PieceOnBoard;
+        x: number;
+        y: number;
+        dragging: boolean;
+        wasChosen: boolean;
+        over: AbortController;
+      }
+    | undefined;
+  /** A piece standing where it was put though it may not stay, and when it is to go back. */
+  let astray: PieceOnBoard | undefined;
+  let returning: ReturnType<typeof setTimeout> | undefined;
 
   const holdHighlight = exclusiveClass('square--highlight');
   const holdLastMove = exclusiveClass('square--last-move');
   const holdLifted = exclusiveClass('piece--lifted');
   const holdMoving = exclusiveClass('piece--moving');
+  const holdSelected = exclusiveClass('square--selected');
+  const holdHeld = exclusiveClass('piece--held');
+  const holdDragging = exclusiveClass('piece--dragging');
+
+  const pieceOn = (square: Square) => [...pieces.values()].find((piece) => piece.square === square);
 
   // Placement uses the `translate` property rather than `transform`, so that the stylesheet's
   // `scale` (a lifted or captured piece) grows a piece where it stands instead of flinging it.
@@ -113,6 +181,7 @@ export function createBoardView(
       else delete square.dataset.rank;
     }
     for (const piece of pieces.values()) place(piece.element, piece.square);
+    if (ghost) place(ghost.element, ghost.square);
     aimArrow();
   };
 
@@ -129,7 +198,119 @@ export function createBoardView(
     holdLifted([]);
     arrow = undefined;
     arrowsLayer.replaceChildren();
+    ghost?.element.remove();
+    ghost = undefined;
   };
+
+  // Moving the pieces by hand ---------------------------------------------------------------
+
+  /** Picks `piece` up, for its next click to say where it goes; with none, puts it down. */
+  const choose = (piece?: PieceOnBoard) => {
+    chosen = piece;
+    holdSelected([piece && squares.get(piece.square)]);
+    holdHeld([piece?.element]);
+  };
+
+  /** Slides `piece` onto `square` at the pace of a hand, not that of the demonstration. */
+  const put = (piece: PieceOnBoard, square: Square) => {
+    element.style.setProperty('--move-ms', `${HAND_MS}ms`);
+    place(piece.element, square);
+  };
+
+  /** Sends the piece that may not stay where it was put back to its own square. */
+  const sendBack = () => {
+    clearTimeout(returning);
+    if (astray) put(astray, astray.square);
+    astray = undefined;
+  };
+
+  /** Puts `piece` down on `to` and asks whether it may stay there. */
+  const tryMove = (piece: PieceOnBoard, to: Square) => {
+    const from = piece.square;
+    sendBack();
+    choose();
+    put(piece, to);
+    // Nothing of this move is left to do if it stands: whoever said so has shown what it led to.
+    if (interaction?.attempt(from, to)) return;
+    // It is seen to land where it was put before it goes back.
+    astray = piece;
+    returning = setTimeout(sendBack, REFUSED_FOR_MS);
+  };
+
+  /** The square under the pointer, if the pointer is over the board. */
+  const squareUnder = ({ clientX, clientY }: PointerEvent): Square | undefined => {
+    const { left, top, width } = element.getBoundingClientRect();
+    const side = width / 8;
+    return cellSquare(
+      { column: Math.floor((clientX - left) / side), row: Math.floor((clientY - top) / side) },
+      orientation,
+    );
+  };
+
+  const onDrag = (event: PointerEvent) => {
+    if (!press) return;
+    if (!press.dragging) {
+      const carried = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+      if (carried < DRAG_SLOP) return;
+      press.dragging = true;
+      holdDragging([press.piece.element]);
+    }
+    // Under the pointer by its middle, measured in pixels from the board's corner.
+    const { left, top, width } = element.getBoundingClientRect();
+    const half = width / 16;
+    press.piece.element.style.translate = `${event.clientX - left - half}px ${event.clientY - top - half}px`;
+  };
+
+  /** Ends the press under way: the piece is let go over `to`, or with none, taken from the hand. */
+  const drop = (to?: Square) => {
+    if (!press) return;
+    const { piece, dragging, wasChosen, over } = press;
+    over.abort();
+    press = undefined;
+    holdDragging([]);
+    if (!dragging) {
+      // A click: it picked the piece up, unless it was picked up already, when it puts it down.
+      if (wasChosen) choose();
+      return;
+    }
+    if (to && to !== piece.square) {
+      tryMove(piece, to);
+    } else {
+      choose();
+      put(piece, piece.square);
+    }
+  };
+
+  element.addEventListener('pointerdown', (event) => {
+    if (!interaction || press || event.button !== 0) return;
+    const square = squareUnder(event);
+    const piece = square && pieceOn(square);
+    if (piece?.color === interaction.color) {
+      const over = new AbortController();
+      press = {
+        piece,
+        x: event.clientX,
+        y: event.clientY,
+        dragging: false,
+        wasChosen: piece === chosen,
+        over,
+      };
+      choose(piece);
+      // The pointer may leave the board with the piece: the window hears where it goes.
+      window.addEventListener('pointermove', onDrag, { signal: over.signal });
+      window.addEventListener('pointerup', (up) => drop(squareUnder(up)), { signal: over.signal });
+      window.addEventListener('pointercancel', () => drop(), { signal: over.signal });
+    } else if (chosen && square) {
+      tryMove(chosen, square);
+    } else {
+      choose();
+    }
+  });
+
+  // The shake is over when its animation is — not when one on a square or an arrow is.
+  element.addEventListener('animationend', (event) => {
+    if (event.target === element) element.classList.remove('board--shaking');
+  });
 
   /**
    * Hands the stylesheet the look to draw: `--piece-wk` and the rest for the artwork,
@@ -159,6 +340,7 @@ export function createBoardView(
 
     setPosition(position, { lastMove, durationMs = 0 } = {}) {
       settle();
+      sendBack();
       clearAnnotations();
       element.style.setProperty('--move-ms', `${durationMs}ms`);
       const animated = durationMs > 0;
@@ -169,8 +351,9 @@ export function createBoardView(
         present.add(id);
         let piece = pieces.get(id);
         if (!piece) {
-          piece = { element: div('piece'), square };
+          piece = { element: div('piece'), square, color };
           piece.element.dataset.piece = id;
+          piece.element.dataset.color = color;
           pieces.set(id, piece);
           piecesLayer.append(piece.element);
         } else if (animated && piece.square !== square) {
@@ -203,7 +386,7 @@ export function createBoardView(
 
     highlight(square) {
       holdHighlight([squares.get(square)]);
-      holdLifted([[...pieces.values()].find((piece) => piece.square === square)?.element]);
+      holdLifted([pieceOn(square)?.element]);
     },
 
     showArrow(from, to, { durationMs = 0 } = {}) {
@@ -217,13 +400,41 @@ export function createBoardView(
       arrowsLayer.replaceChildren(group);
     },
 
+    showGhost({ color, type }, square) {
+      const shade = div(`ghost piece--${color}${type}`);
+      shade.dataset.square = square;
+      place(shade, square);
+      ghost?.element.remove();
+      ghost = { element: shade, square };
+      piecesLayer.append(shade);
+    },
+
     clearAnnotations,
+
+    shake() {
+      // Taking the class away and having the browser look lets the same shake start afresh.
+      element.classList.remove('board--shaking');
+      void element.offsetWidth;
+      element.classList.add('board--shaking');
+    },
+
+    setInteraction(next) {
+      // Whatever the visitor had in hand goes back where it stood.
+      drop();
+      choose();
+      sendBack();
+
+      interaction = next;
+      if (next) element.dataset.movable = next.color;
+      else delete element.dataset.movable;
+    },
 
     setOrientation(next) {
       if (next === orientation) return;
       orientation = next;
       // A turn is not a move: nothing slides, and anything mid-slide arrives at once.
       settle();
+      sendBack();
       element.style.setProperty('--move-ms', '0ms');
       layOut();
     },

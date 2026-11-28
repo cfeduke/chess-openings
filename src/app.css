@@ -134,8 +134,25 @@
   align-items: start;
 }
 
-.stage__board .board {
-  width: min(100cqw, 100cqh);
+/*
+ * The board and the bar under it, which is as wide as the board is. While the bar is there,
+ * what it takes of the frame's height comes off the board: the gap, and the row of controls
+ * that is the `min-height` of `.practice`.
+ */
+.stage__play {
+  --bar-gap: 0.5rem;
+  --under-board: 0rem;
+
+  display: grid;
+  gap: var(--bar-gap);
+  width: min(100cqw, 100cqh - var(--under-board));
+}
+
+.stage__play:has(.practice:not([hidden])) {
+  --under-board: calc(2.5rem + var(--bar-gap));
+}
+
+.stage__play .board {
   border-radius: 6px;
   box-shadow: var(--shadow);
 }
@@ -177,14 +194,14 @@
   /*
    * Nothing fixes the height of the board's frame here, so the board is sized from the width —
    * but never taller than the window less the controls pinned to its bottom edge (about 7rem,
-   * in two rows), so that it can always be seen whole.
+   * in two rows) and the bar under it, so that it can always be seen whole.
    */
   .stage__board {
     container-type: normal;
   }
 
-  .stage__board .board {
-    width: min(100%, 100dvh - 8rem);
+  .stage__play {
+    width: min(100%, 100dvh - 8rem - var(--under-board));
   }
 }
 

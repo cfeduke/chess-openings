@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { asAudioContext, FakeAudioContext } from '../../tests/support/fake-audio.ts';
-import { SOUND_CUES, type SoundCue } from '../playback/player.ts';
-import { scheduleCue } from './voices.ts';
+import { SOUND_CUES, type SoundCue, scheduleCue } from './voices.ts';
 
 const AT = 10;
 
@@ -78,6 +77,28 @@ describe('what tells the cues apart', () => {
     const melody = [...new Map(notes.map((note) => [note.at, note.pitch])).values()];
     expect(melody).toEqual([...melody].sort((a, b) => a - b));
     expect(new Set(melody).size).toBe(3);
+  });
+});
+
+describe('the sound of a move that was not the one', () => {
+  const voices = schedule('wrong').context.oscillators;
+
+  it('is a growl: rough, low and falling, with no knock of wood in it', () => {
+    expect(schedule('wrong').context.bufferSources).toHaveLength(0);
+    expect(voices.length).toBeGreaterThanOrEqual(2);
+    for (const voice of voices) {
+      const [from, to] = voice.frequency.scheduled as [number, number];
+      expect(voice.type).not.toBe('sine');
+      expect(from).toBeLessThan(260);
+      expect(to).toBeLessThan(from);
+    }
+  });
+
+  it('is two voices too close together to agree', () => {
+    const [first, second] = voices.map((voice) => voice.frequency.scheduled[0] as number).sort();
+
+    expect(first).not.toBe(second);
+    expect((second as number) / (first as number)).toBeLessThan(1.1);
   });
 });
 

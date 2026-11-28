@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STUDY } from '../../tests/support/appearances.ts';
 import { positionAfter } from '../../tests/support/positions.ts';
-import { type Square, startingPosition } from '../chess/board.ts';
+import { type Color, type Square, startingPosition } from '../chess/board.ts';
 import { APPEARANCES } from './appearance.ts';
 import { type BoardView, createBoardView } from './board-view.ts';
 import type { Orientation } from './geometry.ts';
@@ -27,6 +27,7 @@ function mount(orientation?: Orientation) {
     square: (name: Square) => find<HTMLElement>(`.square[data-square="${name}"]`),
     piece: (id: string) => find<HTMLElement>(`.piece[data-piece="${id}"]`),
     arrow: () => find<SVGGraphicsElement>('.arrow'),
+    ghost: () => find<HTMLElement>('.ghost'),
   };
 }
 
@@ -41,6 +42,18 @@ const centre = (element: Element) => {
   const { x, y, width, height } = element.getBoundingClientRect();
   return { x: x + width / 2, y: y + height / 2 };
 };
+
+/** Expects `piece` to be drawn squarely on `square`. */
+const expectOn = (piece: Element, square: Element) => {
+  expect(centre(piece).x).toBeCloseTo(centre(square).x, 0);
+  expect(centre(piece).y).toBeCloseTo(centre(square).y, 0);
+};
+
+/** Waits for `piece` to come to rest squarely on `square`, however it travels there. */
+const arrivesOn = (piece: Element, square: Element) =>
+  expect
+    .poll(() => Math.hypot(centre(piece).x - centre(square).x, centre(piece).y - centre(square).y))
+    .toBeLessThan(0.5);
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -165,6 +178,297 @@ describe('the board in a real browser', () => {
 
     expect(getComputedStyle(shaft).strokeDashoffset).toBe('0px');
     expect(arrow().getBoundingClientRect().bottom).toBeCloseTo(centre(square('e4')).y, 0);
+  });
+});
+
+describe('the ghost of a piece in a real browser', () => {
+  it('stands on its square, the size of a piece and in its artwork, but faint', () => {
+    const { view, ghost, piece, square } = mount();
+    view.setPosition(startingPosition());
+
+    view.showGhost({ color: 'w', type: 'n' }, 'f3');
+
+    expectOn(ghost(), square('f3'));
+    expect(ghost().getBoundingClientRect().width).toBeCloseTo(SQUARE_SIZE, 0);
+    expect(getComputedStyle(ghost()).backgroundImage).toBe(
+      getComputedStyle(piece('g1')).backgroundImage,
+    );
+    const opacity = Number(getComputedStyle(ghost()).opacity);
+    expect(opacity).toBeGreaterThan(0.2);
+    expect(opacity).toBeLessThan(0.7);
+  });
+
+  it('stands on its square from Black’s side too', () => {
+    const { view, ghost, square } = mount('black');
+
+    view.showGhost({ color: 'b', type: 'p' }, 'e5');
+
+    expectOn(ghost(), square('e5'));
+  });
+});
+
+describe('shaking the board in a real browser', () => {
+  it('moves it from side to side, and leaves it where it was', async () => {
+    const { view } = mount();
+    const left = () => view.element.getBoundingClientRect().left;
+    const home = left();
+
+    view.shake();
+
+    await expect.poll(() => Math.abs(left() - home)).toBeGreaterThan(2);
+    await expect.poll(() => view.element.classList.contains('board--shaking')).toBe(false);
+    expect(left()).toBeCloseTo(home, 0);
+  });
+
+  it('shakes again when it is shaken while still shaking', async () => {
+    const { view } = mount();
+    const started = vi.fn();
+    view.element.addEventListener('animationstart', (event) => {
+      if (event.animationName === 'board-shake') started();
+    });
+
+    view.shake();
+    await expect.poll(() => started.mock.calls.length).toBe(1);
+    view.shake();
+
+    await expect.poll(() => started.mock.calls.length).toBe(2);
+  });
+});
+
+describe('moving a piece by hand, in a real browser', () => {
+  type Point = { x: number; y: number };
+
+  /** A board set up for a new game, on which the visitor may move the pieces of `color`. */
+  function playable(color: Color = 'w', verdict = true, orientation?: Orientation) {
+    const mounted = mount(orientation);
+    const { view, square } = mounted;
+    view.setPosition(startingPosition());
+    const attempt = vi.fn((_from: Square, _to: Square) => verdict);
+    view.setInteraction({ color, attempt });
+
+    // The press lands on the board; where the pointer goes next is the window's to hear, as
+    // it is with a real mouse that has wandered off the board.
+    const send = (type: string, target: EventTarget, { x, y }: Point) =>
+      target.dispatchEvent(
+        new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true }),
+      );
+    const press = (at: Point) => send('pointerdown', view.element, at);
+    const moveTo = (at: Point) => send('pointermove', document.body, at);
+    const release = (at: Point) => send('pointerup', document.body, at);
+    const on = (name: Square) => centre(square(name));
+
+    return {
+      ...mounted,
+      attempt,
+      on,
+      press,
+      moveTo,
+      release,
+      click(at: Point) {
+        press(at);
+        release(at);
+      },
+      drag(from: Point, to: Point) {
+        press(from);
+        moveTo({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+        moveTo(to);
+        release(to);
+      },
+    };
+  }
+
+  it('shows a hand over the pieces that can be picked up, and only over those', () => {
+    const { piece } = playable('w');
+
+    expect(getComputedStyle(piece('e2')).cursor).toBe('grab');
+    expect(getComputedStyle(piece('e7')).cursor).not.toBe('grab');
+    // A finger on one of them moves the piece, not the page.
+    expect(getComputedStyle(piece('e2')).touchAction).toBe('none');
+    expect(getComputedStyle(piece('e7')).touchAction).not.toBe('none');
+  });
+
+  it('keeps a dragged piece under the pointer', () => {
+    const { piece, press, moveTo, on } = playable();
+    const somewhere = { x: on('c5').x + 11, y: on('c5').y - 7 };
+
+    press(on('e2'));
+    moveTo(on('e3'));
+    moveTo(somewhere);
+
+    expect(centre(piece('e2')).x).toBeCloseTo(somewhere.x, 0);
+    expect(centre(piece('e2')).y).toBeCloseTo(somewhere.y, 0);
+  });
+
+  it('asks whether a piece dropped on another square may stay there', () => {
+    const { attempt, drag, on } = playable();
+
+    drag(on('e2'), on('e4'));
+
+    expect(attempt).toHaveBeenCalledExactlyOnceWith('e2', 'e4');
+  });
+
+  it('centres a piece that may stay on the square it was dropped on', async () => {
+    const { piece, square, drag, on } = playable();
+    const nearTheEdge = { x: on('e4').x + SQUARE_SIZE * 0.4, y: on('e4').y - SQUARE_SIZE * 0.4 };
+
+    drag(on('e2'), nearTheEdge);
+
+    await arrivesOn(piece('e2'), square('e4'));
+  });
+
+  it('lets a refused piece be seen to land, then sends it back where it was picked up', async () => {
+    const { piece, square, drag, on } = playable('w', false);
+
+    drag(on('e2'), on('e4'));
+
+    expectOn(piece('e2'), square('e4'));
+    await arrivesOn(piece('e2'), square('e2'));
+  });
+
+  it('sends a refused piece back though another piece was still sliding when it was put down', async () => {
+    const { view, piece, square, drag, on } = playable('w', false);
+    // The other side's reply is on its way as the visitor makes a move that will not do.
+    view.setPosition(positionAfter('e7e5'), { durationMs: 100 });
+
+    drag(on('d2'), on('d4'));
+
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expectOn(piece('d2'), square('d2'));
+  });
+
+  it('moves a piece that is clicked to the square that is clicked next', async () => {
+    const { attempt, piece, square, click, on } = playable();
+
+    click(on('g1'));
+    expect(attempt).not.toHaveBeenCalled();
+    click(on('f3'));
+
+    expect(attempt).toHaveBeenCalledExactlyOnceWith('g1', 'f3');
+    await arrivesOn(piece('g1'), square('f3'));
+  });
+
+  it('marks the piece that was clicked, until it is clicked again', async () => {
+    const { view, piece, click, on } = playable();
+    const marked = () => view.element.querySelector<HTMLElement>('.square--selected');
+
+    click(on('g1'));
+    expect(marked()?.dataset.square).toBe('g1');
+    await expect
+      .poll(() => piece('g1').getBoundingClientRect().width)
+      .toBeGreaterThan(SQUARE_SIZE * 1.1);
+
+    click(on('g1'));
+    expect(marked()).toBeNull();
+  });
+
+  it('takes a click on another piece of the same side as a change of mind', () => {
+    const { attempt, click, on } = playable();
+
+    click(on('e2'));
+    click(on('g1'));
+    expect(attempt).not.toHaveBeenCalled();
+    click(on('f3'));
+
+    expect(attempt).toHaveBeenCalledExactlyOnceWith('g1', 'f3');
+  });
+
+  it('takes a click on a piece of the other side as a move onto its square', () => {
+    const { attempt, click, on } = playable();
+
+    click(on('d1'));
+    click(on('d8'));
+
+    expect(attempt).toHaveBeenCalledExactlyOnceWith('d1', 'd8');
+  });
+
+  it('forgets the piece that was clicked once it has been moved', () => {
+    const { view, attempt, click, on } = playable('w', false);
+
+    click(on('e2'));
+    click(on('e4'));
+    click(on('e5'));
+
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(view.element.querySelector('.square--selected')).toBeNull();
+  });
+
+  it('does not pick up a piece of the other side', () => {
+    const { attempt, piece, square, drag, on } = playable('w');
+
+    drag(on('e7'), on('e5'));
+
+    expect(attempt).not.toHaveBeenCalled();
+    expectOn(piece('e7'), square('e7'));
+  });
+
+  it('puts back a piece dropped off the board, without asking', async () => {
+    const { view, attempt, piece, square, drag, on } = playable();
+    const { right, top } = view.element.getBoundingClientRect();
+
+    drag(on('h2'), { x: right + 40, y: top + 200 });
+
+    expect(attempt).not.toHaveBeenCalled();
+    await arrivesOn(piece('h2'), square('h2'));
+  });
+
+  it('puts back a piece dropped where it stood, without asking', async () => {
+    const { attempt, piece, square, press, moveTo, release, on } = playable();
+
+    press(on('e2'));
+    moveTo(on('e4'));
+    moveTo(on('e2'));
+    release(on('e2'));
+
+    expect(attempt).not.toHaveBeenCalled();
+    await arrivesOn(piece('e2'), square('e2'));
+  });
+
+  it('reads the squares the way the board faces', () => {
+    const { attempt, drag, on } = playable('b', true, 'black');
+
+    drag(on('e7'), on('e5'));
+
+    expect(attempt).toHaveBeenCalledExactlyOnceWith('e7', 'e5');
+  });
+
+  it('lets nothing be moved once the board has been taken back', () => {
+    const { view, attempt, piece, square, drag, on } = playable();
+
+    view.setInteraction(null);
+    drag(on('e2'), on('e4'));
+
+    expect(attempt).not.toHaveBeenCalled();
+    expectOn(piece('e2'), square('e2'));
+    expect(getComputedStyle(piece('e2')).cursor).not.toBe('grab');
+  });
+
+  it('puts down a piece in the hand when the board is taken back', async () => {
+    const { view, attempt, piece, square, press, moveTo, release, on } = playable();
+    press(on('e2'));
+    moveTo(on('e3'));
+    moveTo(on('e4'));
+
+    view.setInteraction(null);
+    release(on('e4'));
+
+    expect(attempt).not.toHaveBeenCalled();
+    await arrivesOn(piece('e2'), square('e2'));
+  });
+
+  it('puts the piece where a move that stands says it goes', async () => {
+    const { view, attempt, piece, square, drag, on } = playable();
+    // As the practice does: a move that is right is made on the board there and then.
+    attempt.mockImplementation((from, to) => {
+      view.setPosition(positionAfter(`${from}${to}`), { durationMs: 150 });
+      return true;
+    });
+
+    drag(on('e2'), on('e4'));
+
+    expect(piece('e2').dataset.square).toBe('e4');
+    // Nothing comes for it afterwards, as it would for a piece that may not stay.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expectOn(piece('e2'), square('e4'));
   });
 });
 

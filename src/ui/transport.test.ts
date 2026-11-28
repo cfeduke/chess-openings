@@ -19,7 +19,7 @@ function setup(
   };
   const onFlip = vi.fn();
   const onChoose = vi.fn();
-  const { element } = createTransport({
+  const { element, lock } = createTransport({
     player,
     sounds,
     onFlip,
@@ -42,6 +42,7 @@ function setup(
     onFlip,
     onChoose,
     element,
+    lock,
     button,
     slider,
     appearance,
@@ -143,6 +144,52 @@ describe('the other playback buttons', () => {
 
     const playback = element.querySelectorAll<HTMLButtonElement>('[aria-label="Playback"] button');
     expect([...playback].every((button) => button.disabled)).toBe(true);
+  });
+});
+
+describe('while the board is someone else’s', () => {
+  const PLAYBACK = ['Restart', 'Step back', 'Play', 'Step forward', 'Jump to end'];
+
+  it('has no playback button that can be pressed', () => {
+    const { button, emit, lock } = setup();
+    emit({ ply: 2 });
+
+    lock(true);
+
+    for (const name of PLAYBACK) expect(button(name).disabled, name).toBe(true);
+  });
+
+  it('keeps them so whatever the player then reports', () => {
+    const { button, emit, lock } = setup();
+    lock(true);
+
+    emit({ ply: 3 });
+
+    for (const name of PLAYBACK) expect(button(name).disabled, name).toBe(true);
+  });
+
+  it('leaves the rest of the bar in use', () => {
+    const { button, slider, appearance, lock } = setup();
+
+    lock(true);
+
+    expect(button('Flip board').disabled).toBe(false);
+    expect(button('Sound').disabled).toBe(false);
+    expect(slider.disabled).toBe(false);
+    expect(appearance.disabled).toBe(false);
+  });
+
+  it('gives the buttons back as they would have been', () => {
+    const { button, emit, lock } = setup();
+    lock(true);
+    emit({ ply: 5 });
+
+    lock(false);
+
+    expect(button('Restart').disabled).toBe(false);
+    expect(button('Step back').disabled).toBe(false);
+    expect(button('Step forward').disabled).toBe(true);
+    expect(button('Jump to end').disabled).toBe(true);
   });
 });
 

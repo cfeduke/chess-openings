@@ -7,7 +7,15 @@ import type { Player, PlayerSnapshot } from '../playback/player.ts';
  * The moves of the line being played, with a cursor on the one just made. Clicking a move
  * jumps to the position after it.
  */
-export function createMoveList(player: Player): { element: HTMLElement } {
+export function createMoveList(player: Player): {
+  element: HTMLElement;
+  /**
+   * Keeps back the moves that have not been made, or shows them all again. Veiled, the list
+   * fills in as a scoresheet does and goes nowhere when clicked: it is for a visitor who is
+   * playing the line themselves, and is not to be told what comes next.
+   */
+  veil(veiled: boolean): void;
+} {
   const list = el('div', { class: 'move-list__moves' });
   const title = el('h2', { class: 'move-list__title', id: 'moves-title' }, 'Moves');
   const element = el('section', { class: 'move-list', 'aria-labelledby': title.id }, title, list);
@@ -16,8 +24,10 @@ export function createMoveList(player: Player): { element: HTMLElement } {
   let shown: PlayerSnapshot['moves'] | undefined;
   let buttons: HTMLButtonElement[] = [];
   let cursor: HTMLButtonElement | undefined;
+  let veiled = false;
   const holdCursor = exclusiveAttribute('aria-current', 'step');
   const holdPending = exclusiveClass('move--pending');
+  const holdAhead = exclusiveClass('move--ahead');
 
   const moveButton = (ply: number, label: string, text: string) =>
     el(
@@ -67,14 +77,24 @@ export function createMoveList(player: Player): { element: HTMLElement } {
       cursor = current;
     }
     holdPending([pending === null ? undefined : buttons[pending + 1]]);
+    holdAhead(veiled ? buttons.slice(ply + 1) : []);
   };
 
   list.addEventListener('click', (event) => {
     const move = (event.target as Element).closest<HTMLElement>('.move');
-    if (move) player.seek(Number(move.dataset.ply));
+    if (move && !veiled) player.seek(Number(move.dataset.ply));
   });
 
   render(player.snapshot);
   player.subscribe(render);
-  return { element };
+  return {
+    element,
+    veil(next) {
+      if (next === veiled) return;
+      veiled = next;
+      // Out of reach as well as out of sight: a move that is there is not there to be gone to.
+      list.toggleAttribute('inert', veiled);
+      render(player.snapshot);
+    },
+  };
 }

@@ -17,6 +17,7 @@ function setup(orientation?: Orientation) {
     piece: (id: string) => element.querySelector<HTMLElement>(`.piece[data-piece="${id}"]`),
     pieces: () => [...element.querySelectorAll<HTMLElement>('.piece')],
     arrow: () => element.querySelector<SVGElement>('.arrow'),
+    ghost: () => element.querySelector<HTMLElement>('.ghost'),
     marked: (className: string) =>
       [...element.querySelectorAll<HTMLElement>(`.${className}`)]
         .map((marked) => marked.dataset.square ?? marked.dataset.piece)
@@ -285,6 +286,115 @@ describe('clearAnnotations', () => {
 
     expect(element.querySelector('.square--highlight, .piece--lifted, .arrow')).toBeNull();
     expect(pieces()).toHaveLength(32);
+  });
+});
+
+describe('showGhost', () => {
+  it('stands a ghost of a piece on a square, apart from the pieces that are on the board', () => {
+    const { view, ghost, pieces } = setup();
+    view.setPosition(startingPosition());
+
+    view.showGhost({ color: 'w', type: 'n' }, 'f3');
+
+    expect(ghost()?.className).toBe('ghost piece--wn');
+    expect(ghost()?.dataset.square).toBe('f3');
+    expect(ghost()?.style.translate).toBe('500% 500%');
+    expect(pieces()).toHaveLength(32);
+  });
+
+  it('has one ghost at a time', () => {
+    const { view, element, ghost } = setup();
+
+    view.showGhost({ color: 'w', type: 'p' }, 'e4');
+    view.showGhost({ color: 'b', type: 'b' }, 'c5');
+
+    expect(element.querySelectorAll('.ghost')).toHaveLength(1);
+    expect(ghost()?.className).toBe('ghost piece--bb');
+    expect(ghost()?.dataset.square).toBe('c5');
+  });
+
+  it('is cleared with the other marks of the move to come', () => {
+    const { view, ghost } = setup();
+    view.showGhost({ color: 'w', type: 'p' }, 'e4');
+
+    view.clearAnnotations();
+
+    expect(ghost()).toBeNull();
+  });
+
+  it('is gone once a new position is shown', () => {
+    const { view, ghost } = setup();
+    view.setPosition(startingPosition());
+    view.showGhost({ color: 'w', type: 'p' }, 'e4');
+
+    view.setPosition(positionAfter('e2e4'), { durationMs: 200 });
+
+    expect(ghost()).toBeNull();
+  });
+
+  it('turns with the board', () => {
+    const { view, ghost } = setup();
+    view.showGhost({ color: 'w', type: 'p' }, 'e4');
+
+    view.setOrientation('black');
+
+    expect(ghost()?.style.translate).toBe('300% 300%');
+  });
+});
+
+describe('shake', () => {
+  it('shakes the board, until the shake has run its course', () => {
+    const { view, element } = setup();
+
+    view.shake();
+    expect(element.classList.contains('board--shaking')).toBe(true);
+
+    element.dispatchEvent(new Event('animationend'));
+    expect(element.classList.contains('board--shaking')).toBe(false);
+  });
+
+  it('is not ended by an animation of something on the board', () => {
+    const { view, element } = setup();
+    view.showArrow('e2', 'e4', { durationMs: 200 });
+    view.shake();
+
+    element
+      .querySelector('.arrow__shaft')
+      ?.dispatchEvent(new Event('animationend', { bubbles: true }));
+
+    expect(element.classList.contains('board--shaking')).toBe(true);
+  });
+});
+
+describe('setInteraction', () => {
+  const attempt = () => true;
+
+  it('says whose pieces can be picked up, and says nothing when none can', () => {
+    const { view, element } = setup();
+    expect(element.dataset.movable).toBeUndefined();
+
+    view.setInteraction({ color: 'b', attempt });
+    expect(element.dataset.movable).toBe('b');
+
+    view.setInteraction(null);
+    expect(element.dataset.movable).toBeUndefined();
+  });
+
+  it('knows each piece by its colour, whenever it came onto the board', () => {
+    const { view, piece } = setup();
+    view.setPosition(startingPosition());
+
+    expect(piece('e1')?.dataset.color).toBe('w');
+    expect(piece('e8')?.dataset.color).toBe('b');
+  });
+
+  it('is still one image to assistive technology', () => {
+    const { view, element } = setup();
+
+    view.setInteraction({ color: 'w', attempt });
+
+    expect(element.getAttribute('role')).toBe('img');
+    expect(element.getAttribute('aria-label')).toBe('Chess board');
   });
 });
 
